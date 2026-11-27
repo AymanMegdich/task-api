@@ -4,6 +4,8 @@ import com.example.taskapi.controller.dto.TaskResponse;
 import com.example.taskapi.domain.Task;
 import com.example.taskapi.service.TaskService;
 import jakarta.validation.Valid;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -34,8 +36,8 @@ TaskController {
     }
 
     @GetMapping
-    public List<TaskResponse> findAll() {
-        return taskService.findAll().stream()
+    public List<TaskResponse> findAll(@PageableDefault(size = 20, sort = "id") Pageable pageable) {
+        return taskService.findAll(pageable).stream()
                 .map(TaskResponse::from)
                 .toList();
     }

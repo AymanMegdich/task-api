@@ -2,6 +2,7 @@ package com.example.taskapi.service;
 
 import com.example.taskapi.domain.Task;
 import com.example.taskapi.repository.TaskRepository;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -17,8 +18,8 @@ public class TaskService {
         this.taskRepository = taskRepository;
     }
 
-    public List<Task> findAll() {
-        return taskRepository.findAll();
+    public List<Task> findAll(Pageable pageable) {
+        return taskRepository.findAllBy(pageable);
     }
 
     public Task findById(Long id) {
