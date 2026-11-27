@@ -1,5 +1,7 @@
 package com.example.taskapi.service;
 
+import com.example.taskapi.controller.dto.TaskResponse;
+import com.example.taskapi.controller.mapper.TaskMapper;
 import com.example.taskapi.domain.Task;
 import com.example.taskapi.repository.TaskRepository;
 import org.springframework.data.domain.Pageable;
@@ -13,37 +15,45 @@ import java.util.List;
 public class TaskService {
 
     private final TaskRepository taskRepository;
+    private final TaskMapper taskMapper;
 
-    public TaskService(TaskRepository taskRepository) {
+    public TaskService(TaskRepository taskRepository, TaskMapper taskMapper) {
         this.taskRepository = taskRepository;
+        this.taskMapper = taskMapper;
     }
 
-    public List<Task> findAll(Pageable pageable) {
-        return taskRepository.findAllBy(pageable);
+    public List<TaskResponse> findAll(Pageable pageable) {
+        return taskRepository.findAllBy(pageable).stream()
+                .map(taskMapper::taskToTaskResponse)
+                .toList();
     }
 
-    public Task findById(Long id) {
-        return taskRepository.findById(id)
-                .orElseThrow(() -> new TaskNotFoundException(id));
-    }
-
-    @Transactional
-    public Task create(Task task) {
-        return taskRepository.save(new Task(task.getTitle(), task.getDescription()));
+    public TaskResponse findById(Long id) {
+        return taskMapper.taskToTaskResponse(getTask(id));
     }
 
     @Transactional
-    public Task update(Long id, Task changes) {
-        Task task = findById(id);
+    public TaskResponse create(Task task) {
+        Task saved = taskRepository.save(new Task(task.getTitle(), task.getDescription()));
+        return taskMapper.taskToTaskResponse(saved);
+    }
+
+    @Transactional
+    public TaskResponse update(Long id, Task changes) {
+        Task task = getTask(id);
         task.setTitle(changes.getTitle());
         task.setDescription(changes.getDescription());
         task.setCompleted(changes.isCompleted());
-        return task;
+        return taskMapper.taskToTaskResponse(task);
     }
 
     @Transactional
     public void delete(Long id) {
-        Task task = findById(id);
-        taskRepository.delete(task);
+        taskRepository.delete(getTask(id));
+    }
+
+    private Task getTask(Long id) {
+        return taskRepository.findById(id)
+                .orElseThrow(() -> new TaskNotFoundException(id));
     }
 }

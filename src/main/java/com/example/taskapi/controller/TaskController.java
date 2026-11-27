@@ -37,29 +37,27 @@ TaskController {
 
     @GetMapping
     public List<TaskResponse> findAll(@PageableDefault(size = 20, sort = "id") Pageable pageable) {
-        return taskService.findAll(pageable).stream()
-                .map(TaskResponse::from)
-                .toList();
+        return taskService.findAll(pageable);
     }
 
     @GetMapping("/{id}")
     public TaskResponse findById(@PathVariable Long id) {
-        return TaskResponse.from(taskService.findById(id));
+        return taskService.findById(id);
     }
 
     @PostMapping
     public ResponseEntity<TaskResponse> create(@Valid @RequestBody Task task) {
-        Task created = taskService.create(task);
+        TaskResponse created = taskService.create(task);
         URI location = ServletUriComponentsBuilder.fromCurrentRequest()
                 .path("/{id}")
-                .buildAndExpand(created.getId())
+                .buildAndExpand(created.id())
                 .toUri();
-        return ResponseEntity.created(location).body(TaskResponse.from(created));
+        return ResponseEntity.created(location).body(created);
     }
 
     @PutMapping("/{id}")
     public TaskResponse update(@PathVariable Long id, @Valid @RequestBody Task task) {
-        return TaskResponse.from(taskService.update(id, task));
+        return taskService.update(id, task);
     }
 
     @DeleteMapping("/{id}")
