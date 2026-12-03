@@ -116,7 +116,7 @@ Chaque élément est un `TaskResponse` (`controller/dto/TaskResponse.java`) :
 | `completed` | booléen | `true` si la tâche est terminée (toujours présent, type primitif `boolean`) |
 | `createdAt` | chaîne | Date de création (`Instant`, fixée à l'insertion par `@PrePersist`) |
 
-Le format exact de `createdAt` n'est vérifié par aucun test. Avec Jackson 3 (Spring Boot 4), un `Instant` est sérialisé par défaut en chaîne ISO-8601 UTC, comme dans l'exemple ; le nombre de décimales dépend de la valeur stockée (colonne `TIMESTAMP(6)`, précision microseconde).
+Le format exact de `createdAt` n'est vérifié par aucun test. Avec Jackson 3 (Spring Boot 4), un `Instant` est sérialisé par défaut en chaîne ISO-8601 UTC, comme dans l'exemple ; le nombre de décimales dépend de la valeur stockée (colonne `created_at TIMESTAMP(6) WITH TIME ZONE` dans `V1__create_tasks.sql`, précision microseconde).
 
 ### Liste vide
 
