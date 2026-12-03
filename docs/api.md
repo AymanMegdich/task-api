@@ -17,6 +17,7 @@ Les autres erreurs (par exemple une conversion de paramètre impossible) ne pass
 | Méthode | Route | Succès | Documentation |
 |---|---|---|---|
 | `GET` | `/api/tasks` | 200 | [ci-dessous](#get-apitasks) |
+| `GET` | `/api/tasks/export` | 200 (CSV) | [ci-dessous](#get-apitasksexport) |
 | `GET` | `/api/tasks/{id}` | 200 | à détailler |
 | `POST` | `/api/tasks` | 201 (+ en-tête `Location`) | à détailler |
 | `PUT` | `/api/tasks/{id}` | 200 | à détailler |
@@ -219,6 +220,185 @@ Pas de 400 : Spring Data ne rejette pas ces valeurs, il les corrige (comportemen
 - `findAllRejectsOffsetAboveIntegerMaxValue` : `InvalidPageRequestException`, le repository n'est pas appelé.
 
 Non testé : le texte exact de `detail` pour les deux 400 (les tests vérifient seulement que c'est une chaîne), les champs `type`, `title` et `instance`, le format exact de `createdAt`, et la correction des valeurs non numériques ou négatives de `page` et `size`.
+
+## GET /api/tasks/export
+
+Exporte les tâches au format **CSV**, en un seul fichier à télécharger (`tasks.csv`). Option : filtrer sur l'état `completed`.
+
+Code : `TaskController.export` -> `TaskService.exportCsv` -> `TaskRepository.findAllByOrderByIdAsc()` (sans filtre) ou `TaskRepository.findAllByCompletedOrderByIdAsc(completed)` (avec filtre) -> `TaskCsvMapper.tasksToCsv`.
+
+`TaskService.exportCsv` s'exécute dans la transaction en lecture seule déclarée au niveau de la classe (`@Transactional(readOnly = true)`).
+
+La route littérale `/export` est prioritaire sur `/{id}` : `GET /api/tasks/export` n'est pas traité comme une recherche par id (`TaskExportTest.exportIsNotRoutedToFindById`).
+
+### Paramètre
+
+| Nom | Où | Type | Obligatoire | Description |
+|---|---|---|---|---|
+| `completed` | query string | booléen (`Boolean`) | non | `true` : seulement les tâches terminées ; `false` : seulement les tâches non terminées ; absent : toutes les tâches |
+
+Pas de corps de requête. Pas de pagination ni de tri configurable : `page`, `size` et `sort` ne sont pas lus par cet endpoint.
+
+### Exemple de requête
+
+Git Bash (guillemets conseillés autour de l'URL à cause du `?`) :
+
+```bash
+curl -i http://localhost:8080/api/tasks/export
+```
+
+```bash
+curl -i "http://localhost:8080/api/tasks/export?completed=true"
+```
+
+Pour enregistrer directement le fichier sous le nom proposé par le serveur (`-O` + `-J` utilisent l'en-tête `Content-Disposition`) :
+
+```bash
+curl -OJ "http://localhost:8080/api/tasks/export?completed=false"
+```
+
+La note Git Bash sur `--data-binary @fichier.json` ne s'applique pas ici : la requête n'a pas de corps.
+
+PowerShell (`-OutFile` écrit les octets reçus tels quels, en UTF-8) :
+
+```powershell
+Invoke-WebRequest -Uri "http://localhost:8080/api/tasks/export?completed=true" -OutFile tasks.csv
+```
+
+### Réponse 200 OK
+
+```http
+HTTP/1.1 200 OK
+Content-Type: text/csv;charset=UTF-8
+Content-Disposition: attachment; filename="tasks.csv"
+```
+
+Ces deux valeurs exactes sont vérifiées par `TaskExportTest.exportReturns200WithCsvHeaders`.
+
+Exemple de corps :
+
+```text
+id,title,description,completed,createdAt
+1,Rédiger la doc,Documenter l'export,false,2026-12-03T09:15:42.123456Z
+2,"Acheter lait, œufs",,true,2026-12-03T09:20:05.654321Z
+3,Relire,"Il a dit ""ok""
+puis il est parti",false,2026-12-03T09:25:10.000001Z
+```
+
+Format (`TaskCsvMapper`) :
+
+- première ligne : en-tête fixe `id,title,description,completed,createdAt` ;
+- une ligne par tâche, **triée par `id` croissant** ;
+- séparateur de champ : `,` ; fin de ligne : `\n` (LF, pas CRLF), y compris **après la dernière ligne** ;
+- `description` à `null` : champ vide (`2,...,,true,...`) ;
+- `completed` : `true` ou `false` ;
+- `createdAt` : `Instant.toString()`, soit ISO-8601 UTC (le nombre de décimales dépend de la valeur stockée) ;
+- caractères non ASCII conservés tels quels, encodés en UTF-8 (`TaskExportTest.exportKeepsNonAsciiCharactersInUtf8`). Aucun BOM n'est ajouté.
+
+Échappement, appliqué à `title` et `description` uniquement :
+
+- protection contre l'injection de formules tableur : si le champ commence par `=`, `+`, `-`, `@`, une tabulation (`\t`) ou `\r`, il est préfixé par une apostrophe `'` (`=1+1` -> `'=1+1`) ; un de ces caractères ailleurs qu'en tête ne change rien (`a=b`) ;
+- puis échappement RFC 4180 sur la valeur préfixée (`=1,2` -> `"'=1,2"`) ;
+- si le champ contient `,`, `"`, `\r` ou `\n`, il est entouré de guillemets `"` et chaque `"` est doublé (`""`) ;
+- sinon il est écrit tel quel (un `;` par exemple ne déclenche pas de guillemets) ;
+- un retour à la ligne dans un champ est conservé à l'intérieur des guillemets : un enregistrement peut donc s'étendre sur plusieurs lignes physiques (tâche 3 de l'exemple).
+
+### Base vide
+
+`200 OK` avec seulement la ligne d'en-tête (suivie de `\n`), jamais `404` (`TaskExportTest.exportOnEmptyDatabaseReturnsHeaderOnly`) :
+
+```text
+id,title,description,completed,createdAt
+```
+
+Même chose si le filtre `completed` ne correspond à aucune tâche.
+
+### Codes d'erreur
+
+#### 400 : `completed` invalide
+
+Exemple : `?completed=abc`.
+
+`completed` est déclaré en `Boolean` : Spring ne peut pas convertir `abc` et lève `MethodArgumentTypeMismatchException`. Comme pour l'id non numérique de [DELETE /api/tasks/{id}](#delete-apitasksid), cette exception n'est pas gérée par `GlobalExceptionHandler` et le service n'est jamais appelé.
+
+- Le code renvoyé est **400 Bad Request** (traitement par défaut de Spring MVC), vérifié par `TaskExportTest.exportWithInvalidCompletedReturns400`, qui vérifie aussi le type de l'exception.
+- Ce n'est **pas** un `ProblemDetail`. Dans le test (MockMvc), le corps de la réponse est vide. Avec l'application lancée, Spring Boot peut ajouter sa réponse d'erreur par défaut (`timestamp`, `status`, `error`, `path`) : ce corps n'est vérifié par aucun test.
+
+```bash
+curl -i "http://localhost:8080/api/tasks/export?completed=abc"
+```
+
+```http
+HTTP/1.1 400 Bad Request
+```
+
+La conversion est faite par Spring : en plus de `true` et `false`, il accepte d'autres écritures (par exemple `1`/`0`, `yes`/`no`). Ce comportement du framework n'est couvert par aucun test du projet.
+
+#### 406 : en-tête `Accept` incompatible
+
+L'endpoint est déclaré `produces = "text/csv"`. Une requête dont l'en-tête `Accept` exclut le CSV (par exemple `Accept: application/json`) reçoit **406 Not Acceptable**. Sans en-tête `Accept`, avec `Accept: text/csv` ou `Accept: */*`, la réponse reste 200.
+
+Ce 406 n'est possible que parce que `GET /api/tasks/{id}` n'accepte que des identifiants entiers (`/{id:-?\d+}`) : sinon, la requête retomberait sur `/{id}` et donnerait un 400 (conversion de `export` en `Long` impossible). Conséquence : `GET /api/tasks/abc` renvoie désormais **405 Method Not Allowed** (et non plus 400) : le chemin correspond encore à `PUT` et `DELETE /{id}`, qui ne sont pas restreints, mais pas à un `GET`. `GET /api/tasks/-1` reste un 404 (id introuvable). `PUT` et `DELETE` sur `/api/tasks/abc` renvoient toujours 400.
+
+```bash
+curl -i -H "Accept: application/json" http://localhost:8080/api/tasks/export
+```
+
+```http
+HTTP/1.1 406 Not Acceptable
+```
+
+### Limites connues
+
+- **Tout en mémoire, pas de pagination** : toutes les tâches concernées sont chargées en une seule requête (`List<Task>`), puis le CSV complet est construit dans une `String` avant l'envoi. Sur une grosse base, la mémoire consommée et le temps de réponse croissent avec le nombre de tâches.
+- **Injection de formules tableur neutralisée par une apostrophe** : un `title` ou une `description` commençant par `=`, `+`, `-`, `@`, `\t` ou `\r` est exporté avec un `'` en tête. Contrepartie : l'apostrophe fait partie de la donnée exportée (un texte légitime comme `-5 %` devient `'-5 %`), et un outil qui relit le CSV sans tableur la voit.
+
+### Tests associés
+
+`TaskExportTest` (`@SpringBootTest` + MockMvc sur H2) :
+
+- `exportReturns200WithCsvHeaders` : 200, `Content-Type` = `text/csv;charset=UTF-8`, `Content-Disposition` = `attachment; filename="tasks.csv"` ;
+- `exportIsNotRoutedToFindById` : `/export` ne tombe pas dans `/{id}` (200 et `text/csv`) ;
+- `exportOnEmptyDatabaseReturnsHeaderOnly` : base vide -> ligne d'en-tête seule ;
+- `exportReturnsAllTasksSortedByIdAscending` : sans filtre, toutes les tâches dans l'ordre des `id` (et non des titres) ;
+- `exportWithCompletedTrueReturnsOnlyCompletedTasks` : `completed=true` -> seulement les tâches terminées ;
+- `exportWithCompletedFalseReturnsOnlyPendingTasks` : `completed=false` -> seulement les tâches non terminées ;
+- `exportWritesNullDescriptionAsEmptyField` : `description` `null` -> champ vide ;
+- `exportEscapesCommaQuoteAndLineBreak` : virgule, guillemets et saut de ligne échappés ;
+- `exportPrefixesFormulaFieldsWithApostrophe` : `=...` et `@...` préfixés par `'` puis entourés de guillemets si besoin ;
+- `exportKeepsNonAsciiCharactersInUtf8` : accents conservés en UTF-8 ;
+- `exportWithInvalidCompletedReturns400` : `completed=abc` -> 400, `MethodArgumentTypeMismatchException`.
+
+`TaskCsvMapperTest` (test unitaire, sans Spring) :
+
+- `tasksToCsvWithEmptyListReturnsHeaderOnly` : liste vide -> en-tête seul ;
+- `tasksToCsvWritesOneLinePerTaskInGivenOrder` : une ligne par tâche, dans l'ordre reçu ;
+- `tasksToCsvWritesNullDescriptionAsEmptyField` : `null` -> champ vide ;
+- `tasksToCsvQuotesFieldContainingComma` : `a,b` -> `"a,b"` ;
+- `tasksToCsvQuotesFieldAndDoublesQuotes` : `say "hi"` -> `"say ""hi"""` ;
+- `tasksToCsvQuotesFieldContainingLineBreaks` : `\n` et `\r\n` -> champ entre guillemets ;
+- `tasksToCsvQuotesFieldContainingCarriageReturnOnly` : `\r` seul -> champ entre guillemets ;
+- `tasksToCsvLeavesPlainFieldUnquoted` : `;` et `é` -> pas de guillemets ;
+- `tasksToCsvPrefixesTitleStartingWith{Equals,Plus,Minus,At,Tab}` : `=`, `+`, `-`, `@`, `\t` en tête -> préfixe `'` ;
+- `tasksToCsvPrefixesThenQuotesTitleStartingWithCarriageReturn` : `\r` en tête -> `'` puis guillemets ;
+- `tasksToCsvPrefixesDescriptionStartingWithFormulaCharacter` : protection aussi sur `description` ;
+- `tasksToCsvPrefixesThenQuotesFormulaContainingCommaOrQuote` : `=1,2` -> `"'=1,2"`, `-"x"` -> `"'-""x"""` ;
+- `tasksToCsvDoesNotPrefixFormulaCharacterNotInFirstPosition` : `a=b` -> inchangé.
+
+`TaskServiceExportTest` (JUnit 5 + Mockito) :
+
+- `exportCsvWithoutFilterReadsAllTasksSortedById` : `null` -> `findAllByOrderByIdAsc`, jamais la méthode filtrée ;
+- `exportCsvWithCompletedTrueFiltersOnCompleted` : `true` -> `findAllByCompletedOrderByIdAsc(true)` ;
+- `exportCsvWithCompletedFalseFiltersOnNotCompleted` : `false` -> `findAllByCompletedOrderByIdAsc(false)`.
+
+`TaskExportEdgeCaseTest` (`@SpringBootTest` + MockMvc sur H2) couvre les cas limites (méthodes HTTP, en-tête `Accept`, écritures de `completed`, échappement, tailles maximales, absence de pagination), dont :
+
+- `exportWithAcceptJsonReturns406` : `Accept: application/json` -> 406 ;
+- `exportWithAcceptTextCsvReturns200` et `exportWithAcceptWildcardReturns200` : `text/csv` et `*/*` -> 200.
+
+`TaskFindByIdRouteTest` : `GET /api/tasks/abc` -> 405 (route `GET /{id}` limitée aux entiers), `GET /api/tasks/-1` -> 404.
+
+Non testé : le corps de la réponse 400 avec l'application réellement lancée, les écritures de `completed` autres que `true`, `false` et `abc`, et le comportement sur un grand volume de tâches.
 
 ## DELETE /api/tasks/{id}
 

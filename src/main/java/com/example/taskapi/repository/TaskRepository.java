@@ -12,4 +12,8 @@ public interface TaskRepository extends JpaRepository<Task, Long> {
    * query that a Page return type would trigger.
    */
   List<Task> findAllBy(Pageable pageable);
+
+  List<Task> findAllByOrderByIdAsc();
+
+  List<Task> findAllByCompletedOrderByIdAsc(boolean completed);
 }
