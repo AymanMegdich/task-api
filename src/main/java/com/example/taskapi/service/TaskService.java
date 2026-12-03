@@ -5,7 +5,9 @@ import com.example.taskapi.controller.mapper.TaskMapper;
 import com.example.taskapi.domain.Task;
 import com.example.taskapi.repository.TaskRepository;
 import java.util.List;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,7 +24,22 @@ public class TaskService {
   }
 
   public List<TaskResponse> findAll(Pageable pageable) {
-    return taskRepository.findAllBy(pageable).stream().map(taskMapper::taskToTaskResponse).toList();
+    if (pageable.getOffset() > Integer.MAX_VALUE) {
+      throw new InvalidPageRequestException("Page offset exceeds " + Integer.MAX_VALUE);
+    }
+    return taskRepository.findAllBy(withIdTieBreaker(pageable)).stream()
+        .map(taskMapper::taskToTaskResponse)
+        .toList();
+  }
+
+  /** Adds id ascending as a secondary sort so that ties on non-unique columns stay stable. */
+  private Pageable withIdTieBreaker(Pageable pageable) {
+    Sort sort = pageable.getSort();
+    if (sort.getOrderFor("id") != null) {
+      return pageable;
+    }
+    return PageRequest.of(
+        pageable.getPageNumber(), pageable.getPageSize(), sort.and(Sort.by("id").ascending()));
   }
 
   public TaskResponse findById(Long id) {
