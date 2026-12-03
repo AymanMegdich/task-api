@@ -4,6 +4,8 @@ import com.example.taskapi.controller.dto.TaskResponse;
 import com.example.taskapi.domain.Task;
 import com.example.taskapi.service.TaskService;
 import jakarta.validation.Valid;
+import java.net.URI;
+import java.util.List;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
@@ -19,50 +21,45 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
-import java.net.URI;
-import java.util.List;
-
 @RestController
 @RequestMapping("/api/tasks")
-public class
+public class TaskController {
 
+  private final TaskService taskService;
 
-TaskController {
+  public TaskController(TaskService taskService) {
+    this.taskService = taskService;
+  }
 
-    private final TaskService taskService;
+  @GetMapping
+  public List<TaskResponse> findAll(@PageableDefault(size = 20, sort = "id") Pageable pageable) {
+    return taskService.findAll(pageable);
+  }
 
-    public TaskController(TaskService taskService) {
-        this.taskService = taskService;
-    }
+  @GetMapping("/{id}")
+  public TaskResponse findById(@PathVariable Long id) {
+    return taskService.findById(id);
+  }
 
-    @GetMapping
-    public List<TaskResponse> findAll(@PageableDefault(size = 20, sort = "id") Pageable pageable) {
-        return taskService.findAll(pageable);
-    }
+  @PostMapping
+  public ResponseEntity<TaskResponse> create(@Valid @RequestBody Task task) {
+    TaskResponse created = taskService.create(task);
+    URI location =
+        ServletUriComponentsBuilder.fromCurrentRequest()
+            .path("/{id}")
+            .buildAndExpand(created.id())
+            .toUri();
+    return ResponseEntity.created(location).body(created);
+  }
 
-    @GetMapping("/{id}")
-    public TaskResponse findById(@PathVariable Long id) {
-        return taskService.findById(id);
-    }
+  @PutMapping("/{id}")
+  public TaskResponse update(@PathVariable Long id, @Valid @RequestBody Task task) {
+    return taskService.update(id, task);
+  }
 
-    @PostMapping
-    public ResponseEntity<TaskResponse> create(@Valid @RequestBody Task task) {
-        TaskResponse created = taskService.create(task);
-        URI location = ServletUriComponentsBuilder.fromCurrentRequest()
-                .path("/{id}")
-                .buildAndExpand(created.id())
-                .toUri();
-        return ResponseEntity.created(location).body(created);
-    }
-
-    @PutMapping("/{id}")
-    public TaskResponse update(@PathVariable Long id, @Valid @RequestBody Task task) {
-        return taskService.update(id, task);
-    }
-
-    @DeleteMapping("/{id}")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void delete(@PathVariable Long id) {
-        taskService.delete(id);
-    }
+  @DeleteMapping("/{id}")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  public void delete(@PathVariable Long id) {
+    taskService.delete(id);
+  }
 }

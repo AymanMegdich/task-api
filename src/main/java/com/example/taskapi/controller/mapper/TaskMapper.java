@@ -7,13 +7,12 @@ import org.springframework.stereotype.Component;
 @Component
 public class TaskMapper {
 
-    public TaskResponse taskToTaskResponse(Task task) {
-        return new TaskResponse(
-                task.getId(),
-                task.getTitle(),
-                task.getDescription(),
-                task.isCompleted(),
-                task.getCreatedAt()
-        );
-    }
+  public TaskResponse taskToTaskResponse(Task task) {
+    return new TaskResponse(
+        task.getId(),
+        task.getTitle(),
+        task.getDescription(),
+        task.isCompleted(),
+        task.getCreatedAt());
+  }
 }

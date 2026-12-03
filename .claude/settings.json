@@ -1,0 +1,29 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if grep -qiE 'drop[[:space:]]+table'; then echo 'Commande refusée par le hook : DROP TABLE est interdit.' >&2; exit 2; fi",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Write|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "grep -qE '\"file_path\" *: *\"[^\"]*\\.java\"' && cd \"$CLAUDE_PROJECT_DIR\" && ./mvnw -q spotless:apply 2>/dev/null || true",
+            "timeout": 120,
+            "statusMessage": "Spotless (google-java-format)..."
+          }
+        ]
+      }
+    ]
+  }
+}
