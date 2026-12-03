@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "postgres-readonly": {
+      "type": "stdio",
+      "command": "java",
+      "args": ["tools/pg-mcp/PgReadOnlyMcp.java"],
+      "env": {
+        "PG_MCP_URL": "jdbc:postgresql://localhost:5432/taskdb",
+        "PG_MCP_USER": "${PG_MCP_USER:-task_readonly}",
+        "PG_MCP_PASSWORD": "${PG_MCP_PASSWORD}"
+      }
+    }
+  }
+}
