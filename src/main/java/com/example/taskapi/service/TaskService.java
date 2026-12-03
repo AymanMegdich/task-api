@@ -1,6 +1,7 @@
 package com.example.taskapi.service;
 
 import com.example.taskapi.controller.dto.TaskResponse;
+import com.example.taskapi.controller.mapper.TaskCsvMapper;
 import com.example.taskapi.controller.mapper.TaskMapper;
 import com.example.taskapi.domain.Task;
 import com.example.taskapi.repository.TaskRepository;
@@ -17,10 +18,22 @@ public class TaskService {
 
   private final TaskRepository taskRepository;
   private final TaskMapper taskMapper;
+  private final TaskCsvMapper taskCsvMapper;
 
-  public TaskService(TaskRepository taskRepository, TaskMapper taskMapper) {
+  public TaskService(
+      TaskRepository taskRepository, TaskMapper taskMapper, TaskCsvMapper taskCsvMapper) {
     this.taskRepository = taskRepository;
     this.taskMapper = taskMapper;
+    this.taskCsvMapper = taskCsvMapper;
+  }
+
+  /** Exports tasks sorted by id as CSV; {@code completed} null means no filter. */
+  public String exportCsv(Boolean completed) {
+    List<Task> tasks =
+        completed == null
+            ? taskRepository.findAllByOrderByIdAsc()
+            : taskRepository.findAllByCompletedOrderByIdAsc(completed);
+    return taskCsvMapper.tasksToCsv(tasks);
   }
 
   public List<TaskResponse> findAll(Pageable pageable) {

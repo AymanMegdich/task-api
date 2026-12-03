@@ -7,6 +7,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.example.taskapi.controller.mapper.TaskCsvMapper;
 import com.example.taskapi.controller.mapper.TaskMapper;
 import com.example.taskapi.repository.TaskRepository;
 import java.util.List;
@@ -26,6 +27,8 @@ class TaskServiceTest {
   @Mock private TaskRepository taskRepository;
 
   @Mock private TaskMapper taskMapper;
+
+  @Mock private TaskCsvMapper taskCsvMapper;
 
   @InjectMocks private TaskService taskService;
 
